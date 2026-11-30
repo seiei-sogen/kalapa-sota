@@ -6,6 +6,7 @@ mod local_branches;
 mod read_commit_history;
 mod read_repository_snapshot;
 mod run_git_command;
+mod run_git_command_returning_stdout_bytes;
 mod worktrees;
 
 #[cfg(test)]

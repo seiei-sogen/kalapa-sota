@@ -1,0 +1,81 @@
+= issue #21 の計画: UTF-8 でないパスのリポジトリを開けるようにする
+
+== 目的
+
+UTF-8 でないバイトを含むパス（例 `caf\xe9`）のリポジトリを、`kalapa <パス>` で開けるようにする。
+そのリポジトリのワークツリーの一覧にも、パスを化かさずに載せ、左の列のクリックで開けるようにする。
+
+終わりの条件:
+
+* `git init $'caf\xe9' && kalapa $'caf\xe9'` がウィンドウを開く（`fatal: cannot change to ...` で終わらない）。
+* `resolve_worktree_root_path` と `read_worktrees` が、元のバイト列のままの `PathBuf` を返すことを、テストが確かめる。
+
+== 現状
+
+----
+$ D=$(mktemp -d)/$'caf\xe9'; git init -q "$D"; ./target/debug/kalapa "$D"; echo "exit=$?"
+fatal: cannot change to '/tmp/tmp.hD5c3R99kB/caf�': No such file or directory
+exit=1
+----
+
+`run_git_command`（`src/git_cli/run_git_command.rs`）が標準出力を `String::from_utf8_lossy` で文字列にする。
+`resolve_worktree_root_path` はその文字列から起動時のパスを作り、`read_worktrees` は `git worktree list --porcelain -z` の出力を文字列にしてから `parse_worktree_list_porcelain` に渡す。どちらでも 0xE9 が U+FFFD に化ける。
+
+関係するテスト: `parse_worktree_list_porcelain_tests.rs`、`worktrees_round_trip_tests.rs`。
+
+リスク:
+
+* macOS の APFS は UTF-8 でないファイル名を作れない。そのディレクトリを作るテストは `#[cfg(target_os = "linux")]` にする。CI は macOS だけなので、そのテストは手元の Linux で通す。
+* `parse_worktree_list_porcelain` の入力の型が変わる。既存のテストを入力の型だけ合わせて、そのまま通す。
+
+== 変更
+
+* 新しいファイル `src/git_cli/run_git_command_returning_stdout_bytes.rs`: `run_git_command_returning_stdout_bytes(repository_path, arguments) -> Result<Vec<u8>, GitCommandError>`。いまの `run_git_command` の中身（`GIT_TERMINAL_PROMPT`、`setsid`、失敗時のメッセージ）をそのまま移し、標準出力をバイト列のまま返す。
+* `src/git_cli/run_git_command.rs`: `run_git_command` は、上を呼んで `from_utf8_lossy` するだけにする。ほかの呼び出し元は変えない。
+* `src/git_cli/mod.rs`: 新しいモジュールを足す。
+* `src/git_cli/worktrees/resolve_worktree_root_path.rs`: ルートを問う 2 回目の rev-parse をバイト列で受け、末尾の改行を落として `OsString::from_vec` で `PathBuf` にする。
+* `src/git_cli/worktrees/read_worktrees.rs`: バイト列で受けて渡す。
+* `src/git_cli/worktrees/parse_worktree_list_porcelain.rs`: 入力を `&[u8]` にする。NUL で属性に分け、空の属性でレコードを区切る。`worktree` の値は `OsStr::from_bytes` で `PathBuf` にし、`HEAD` と `branch` の値は `from_utf8_lossy` で文字列にする。
+
+`src/main.rs` は変えない。引数はすでに `args_os` で受けている。
+
+== テスト
+
+最初に書く、失敗するテスト:
+
+* `parse_worktree_list_porcelain_tests.rs`: `keeps_a_path_that_is_not_utf8_as_its_bytes`。`worktree /repos/caf\xe9` のレコードが、`OsStr::from_bytes(b"/repos/caf\xe9")` のパスになる。既存のテストは、出力を作る補助関数がバイト列を返すように直す。
+* `worktrees_round_trip_tests.rs`: `#[cfg(target_os = "linux")]` の `a_worktree_whose_path_is_not_utf8_resolves_and_lists_as_its_bytes`。`caf\xe9` を名前に含む一時ディレクトリに `git init` し、その下のサブディレクトリから `resolve_worktree_root_path` が元のバイト列のルートを返し、`read_worktrees` の 1 件目も同じパスであり、`read_repository_snapshot` がそのルートで成功する。
+
+== 確認
+
+* `cargo test --locked`（CI の「macOS で cargo test を実行する」と同じ）。手元は Linux なので、Linux 限定のテストも走る。
+* 再現手順を、直したバイナリでもう一度行い、ウィンドウが開くこと（エラーで終わらないこと）を確かめる。
+* 作り直す生成物はない。
+
+== 範囲外
+
+* `read_changed_files` のファイル名の shortcut（UTF-8 でないファイル名のステージ）。`RepositoryRootRelativePath` を `String` から変えることになり、変更一覧の表示とステージの切り替えに広がる。issue #21 はリポジトリを開けないことを扱う。
+* ブランチ名、コミットの件名など、パス以外の出力の UTF-8 でないバイト。
+* ウィンドウの題とワークツリーの表示は、いまの `display()` のまま（化けた文字で表示されるが、開くのに使うパスは正しい）。
+
+== セルフレビュー
+
+=== 1回目
+
+* issue の「直し方の案」は `read_changed_files` にも触れている。issue の題と再現はリポジトリを開けないことなので、範囲外に理由を書いて分けた。
+* macOS の CI では非 UTF-8 のディレクトリを作れないことを、リスクとテストの節に書き足した。
+* 変更の節に `src/git_cli/mod.rs` が抜けていたので足した。
+
+=== 2回目
+
+* 頭から読み直した。`resolve_worktree_root_path` の 1 回目の rev-parse（`--is-inside-work-tree`）は `true`/`false` しか返さないので、文字列のままでよいことを確かめた。変更は 2 回目だけでよい。
+* 終わりの条件に、再現手順でウィンドウが開くことを入れ、確認の節と対応させた。
+
+=== 3回目
+
+* 頭から読み直した。命名は「動詞＋目的語」で、1 ファイル 1 関数の約束に沿っている。`OsString::from_vec` は Unix 限定だが、`run_git_command` がすでに `std::os::unix` を使っているので、対応する OS は変わらない。新しく見つけたことはない。
+
+== 実装で計画に足したこと
+
+* 確認のとき、手元の環境に `libxkbcommon-dev`、`libxkbcommon-x11-dev`、`mesa-vulkan-drivers` を入れて、`verify-kalapa` スキルの `launch_kalapa.sh` で、`caf\xe9` に置いたリポジトリを Xvfb 上で開いた。ウィンドウが開き、WORKTREES の `caf�` の行に ● が付いた（起動時のパスと一覧のパスがバイト列で一致した）。
+* 失敗するテストを先に書いたが、`parse_worktree_list_porcelain` の引数の型が変わるので、テストだけのコミットはコンパイルできない。テストと直しを 1 つのコミットにした。

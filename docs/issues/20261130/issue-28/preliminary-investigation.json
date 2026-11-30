@@ -4,7 +4,7 @@
   "base_commit": "ec357c8d5c81fa01332f9a96e32eac6b57850584",
   "summary": "push と pull の git が戻らないと remote_operation_in_progress が Some のまま残り、Pull と Push が起動し直すまで押せない。所有者の決定 (2026-11-30、調整役のセッションで): push と pull の git のプロセスが 30 秒で終わらなければ、時間切れとしてそのプロセスを止める。止めたら remote_operation_in_progress を戻し、Pull と Push をまた押せるようにする。打ち切りのボタンは作らない。",
   "depends_on": [],
-  "status": "next",
+  "status": "done",
   "reason": "issue が所有者に任せていた『時間切れか打ち切りか、何秒か』を、所有者が『30 秒の時間切れ、打ち切りのボタンなし』に決めた。1 つの PR に収まる。",
   "current_behavior": "verify-kalapa のフィクスチャで、git -C fixture-repo config core.sshCommand 'sleep 300 #' と remote set-url origin ssh://unresponsive.invalid/repo.git にして、Xvfb 上の kalapa (main の ec357c8) で Pull を押した。45 秒後もボタンは『Pulling…』のまま薄く、Push を押しても何も起きない。pgrep で `sleep 300` が残っていた。証拠: scratchpad の kalapa-verify-28-before/evidence/pull-hanging-after-45s.png、push-click-ignored.png。",
   "how_it_works_now": "src/repository_window/commit_panel/commit_pull_push_row/render_commit_pull_push_row.rs: Pull と Push のボタンが run_remote_operation_in_background を呼ぶ。run_remote_operation_in_background.rs: remote_operation_in_progress が Some なら何もしない。Some にしてから background_executor で push_current_branch か pull_current_branch_fast_forward_only を走らせ、戻ったら None に戻して読み直す。src/git_cli/local_branches/push_current_branch.rs と pull_current_branch_fast_forward_only.rs: run_git_command を呼ぶ。src/git_cli/run_git_command_returning_stdout_bytes.rs: setsid で端末から切り離した git を Command::output() で待つ。時間の上限がないので、リモートが応答しなければ戻らず、None に戻る時が来ない。",

@@ -21,16 +21,20 @@ pub fn wait_for_git_process_or_stop_it_at_time_limit(
         }
         if Instant::now() >= deadline {
             // まだ回収していないので、git が直前に終わっていてもこの pid はほかのプロセスに使われていない。
+            // 先に SIGTERM を送り、git に index.lock などのロックファイルを片付けさせてから、残りを SIGKILL で止める。
+            let git_process_group = -(git_process.id() as libc::pid_t);
             // SAFETY: kill は引数の整数を読むだけで、メモリに触れない。
             unsafe {
-                libc::kill(-(git_process.id() as libc::pid_t), libc::SIGKILL);
+                libc::kill(git_process_group, libc::SIGTERM);
+            }
+            std::thread::sleep(Duration::from_secs(1));
+            // SAFETY: 上と同じ。
+            unsafe {
+                libc::kill(git_process_group, libc::SIGKILL);
             }
             git_process.wait().map_err(could_not_wait_for_git)?;
             return Err(GitCommandError {
-                message: format!(
-                    "git did not finish within {} s, so it was stopped",
-                    time_limit.as_secs()
-                ),
+                message: format!("git did not finish within {time_limit:?}, so it was stopped"),
             });
         }
         std::thread::sleep(Duration::from_millis(50));

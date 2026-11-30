@@ -28,7 +28,7 @@ fn a_git_command_running_past_its_time_limit_is_stopped_with_its_child_processes
 
     let error = result.expect_err("a hanging git is stopped at the time limit");
     assert!(
-        error.message.contains("did not finish within 1 s"),
+        error.message.contains("did not finish within 1s"),
         "{}",
         error.message
     );

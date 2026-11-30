@@ -47,8 +47,16 @@ pub fn run_git_command_returning_stdout_bytes(
     let exit_status = wait_for_git_process_or_stop_it_at_time_limit(&mut git_process, time_limit);
     let stdout = stdout_reader.join().unwrap().map_err(could_not_run_git)?;
     let stderr = stderr_reader.join().unwrap().map_err(could_not_run_git)?;
-    if !exit_status?.success() {
-        let stderr = String::from_utf8_lossy(&stderr).trim().to_string();
+    let stderr = String::from_utf8_lossy(&stderr).trim().to_string();
+    // 時間切れでも、それまでに git が書いた理由 (ssh の接続失敗など) を赤い帯に残す。
+    let exit_status = exit_status.map_err(|error| GitCommandError {
+        message: if stderr.is_empty() {
+            error.message
+        } else {
+            format!("{}: {stderr}", error.message)
+        },
+    })?;
+    if !exit_status.success() {
         // git commit は、コミットするものがないとき status 全体を標準出力に書き、理由はその最後の行に書く。
         let message = if stderr.is_empty() {
             String::from_utf8_lossy(&stdout)

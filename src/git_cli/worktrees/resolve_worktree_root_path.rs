@@ -1,7 +1,10 @@
+use std::ffi::OsString;
+use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
 
 use crate::git_cli::GitCommandError;
 use crate::git_cli::run_git_command::run_git_command;
+use crate::git_cli::run_git_command_returning_stdout_bytes::run_git_command_returning_stdout_bytes;
 use crate::repository::WorktreeRootPath;
 
 pub fn resolve_worktree_root_path(path: &Path) -> Result<WorktreeRootPath, GitCommandError> {
@@ -12,8 +15,13 @@ pub fn resolve_worktree_root_path(path: &Path) -> Result<WorktreeRootPath, GitCo
         } else {
             "--absolute-git-dir"
         };
-    let output = run_git_command(path, &["rev-parse", root_query])?;
-    Ok(WorktreeRootPath(PathBuf::from(
-        output.strip_suffix('\n').unwrap_or(&output),
-    )))
+    // パスは UTF-8 とは限らないので、文字列にせずバイト列のまま PathBuf にする。
+    let mut root_path =
+        run_git_command_returning_stdout_bytes(path, &["rev-parse", root_query], None)?;
+    if root_path.last() == Some(&b'\n') {
+        root_path.pop();
+    }
+    Ok(WorktreeRootPath(PathBuf::from(OsString::from_vec(
+        root_path,
+    ))))
 }

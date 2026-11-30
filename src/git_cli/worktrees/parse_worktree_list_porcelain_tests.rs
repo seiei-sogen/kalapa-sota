@@ -1,3 +1,5 @@
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::path::PathBuf;
 
 use super::parse_worktree_list_porcelain::parse_worktree_list_porcelain;
@@ -6,7 +8,7 @@ use crate::repository::{CommitId, Worktree, WorktreeCheckout, WorktreeRootPath};
 const HEAD_COMMIT_ID: &str = "0123456789abcdef0123456789abcdef01234567";
 
 // git worktree list --porcelain -z は、属性ごとに NUL で終え、レコードの終わりにもう 1 つ NUL を置く。
-fn worktree_list_porcelain_output(records: &[&[&str]]) -> String {
+fn worktree_list_porcelain_output(records: &[&[&str]]) -> Vec<u8> {
     records
         .iter()
         .map(|attributes| {
@@ -16,7 +18,8 @@ fn worktree_list_porcelain_output(records: &[&[&str]]) -> String {
                 .collect();
             format!("{record}\0")
         })
-        .collect()
+        .collect::<String>()
+        .into_bytes()
 }
 
 fn worktree(root_path: &str, checkout: WorktreeCheckout) -> Worktree {
@@ -161,4 +164,22 @@ fn rejects_records_it_cannot_read() {
             "{unreadable_record} is rejected"
         );
     }
+}
+
+#[test]
+fn keeps_a_path_that_is_not_utf8_as_its_bytes() {
+    let head = format!("HEAD {HEAD_COMMIT_ID}");
+    let mut output = b"worktree /repos/caf\xe9\0".to_vec();
+    output.extend(worktree_list_porcelain_output(&[&[
+        &head,
+        "branch refs/heads/main",
+    ]]));
+
+    assert_eq!(
+        parse_worktree_list_porcelain(&output).unwrap(),
+        [Worktree {
+            root_path: WorktreeRootPath(PathBuf::from(OsStr::from_bytes(b"/repos/caf\xe9"))),
+            checkout: branch("main"),
+        }]
+    );
 }

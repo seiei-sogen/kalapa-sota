@@ -2,6 +2,7 @@ mod parse_upstream_tracking;
 mod pull_current_branch_fast_forward_only;
 mod push_current_branch;
 mod read_local_branches;
+mod remote_git_command_time_limit;
 mod switch_local_branch;
 
 #[cfg(test)]

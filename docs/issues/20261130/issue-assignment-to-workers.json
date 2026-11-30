@@ -15,9 +15,9 @@
         "src/git_cli/worktrees/read_worktrees.rs",
         "src/repository/worktrees/"
       ],
-      "status": "queued",
+      "status": "done",
       "assigned_to_worker": 1,
-      "reason": "直し方が issue に書かれていて、所有者の判断が要らない。1 つの PR に収まる。queued は 1 件だけなので、作業役は 1 つにする。"
+      "reason": "PR #32 でマージした (ec357c8)。作業役 1 が直した。作業役のセッションではマージが断られたので、調整役がマージした。非 UTF-8 のディレクトリを作る往復テストは Linux 限定で、macOS の CI では走らない。範囲外の指摘から #31 を立てた。"
     },
     {
       "number": 28,
@@ -31,9 +31,9 @@
         "src/repository_window/commit_panel/commit_pull_push_row/run_remote_operation_in_background.rs",
         "src/repository_window/remote_operation.rs"
       ],
-      "status": "queued",
+      "status": "done",
       "assigned_to_worker": 1,
-      "reason": "所有者が、時間切れ 30 秒で止める方針に決めたので queued にした (2026-11-30、調整役のセッションで)。#21 と同じ src/git_cli/run_git_command.rs を触る見込みなので、#21 と同じ作業役 1 に、#21 の後に渡す。"
+      "reason": "所有者が、時間切れ 30 秒で止める方針に決めた (2026-11-30、調整役のセッションで。#28 にもコメントした)。#21 と同じ src/git_cli/run_git_command.rs を触るので、作業役 1 に #21 の後に渡した。PR #34 でマージした (77fc9c0)。作業役のセッションではマージが断られたので、調整役がマージした。範囲外の指摘から #33 を立てた。"
     },
     {
       "number": 15,

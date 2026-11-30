@@ -20,6 +20,22 @@
       "reason": "直し方が issue に書かれていて、所有者の判断が要らない。1 つの PR に収まる。queued は 1 件だけなので、作業役は 1 つにする。"
     },
     {
+      "number": 28,
+      "title": "push や pull が戻らないと、Pull と Push が起動し直すまで押せない",
+      "summary": "git が戻らないと remote_operation_in_progress が Some のまま残り、Pull と Push が押せなくなる。所有者の決定 (2026-11-30): 30 秒の時間切れで git のプロセスを止める。止めたら remote_operation_in_progress を戻し、Pull と Push を押せるようにする。",
+      "depends_on": [],
+      "related_code": [
+        "src/git_cli/run_git_command.rs",
+        "src/git_cli/local_branches/push_current_branch.rs",
+        "src/git_cli/local_branches/pull_current_branch_fast_forward_only.rs",
+        "src/repository_window/commit_panel/commit_pull_push_row/run_remote_operation_in_background.rs",
+        "src/repository_window/remote_operation.rs"
+      ],
+      "status": "queued",
+      "assigned_to_worker": 1,
+      "reason": "所有者が、時間切れ 30 秒で止める方針に決めたので queued にした (2026-11-30、調整役のセッションで)。#21 と同じ src/git_cli/run_git_command.rs を触る見込みなので、#21 と同じ作業役 1 に、#21 の後に渡す。"
+    },
+    {
       "number": 15,
       "title": "タグから macOS 用バイナリをリリースし、インストール手順を書く",
       "summary": "v で始まるタグの push で、arm64 の macOS 用の実行ファイルをビルドして GitHub Releases に載せる workflow を足す。README に、インストールの 1 行と、起動、更新、削除の方法を書く。",
@@ -36,7 +52,9 @@
       "number": 19,
       "title": "ワークツリー対応を入れた版をリリースし、Mac で確かめる",
       "summary": "main にタグ v0.2.0 を打ってリリースを作り、Mac でワークツリーの切り替えと pull を確かめる。コードは変えない。",
-      "depends_on": [15],
+      "depends_on": [
+        15
+      ],
       "related_code": [],
       "status": "skipped",
       "reason": "PR ではなく、タグの push と Mac の実機での確認である。skipped の #15 に依存する。"
@@ -86,17 +104,6 @@
       ],
       "status": "skipped",
       "reason": "所有者の判断が要る。issue の案は、#17 が決めた「失敗したら、何も入れ替えない」を変え、失敗のときのクリック 1 回の git のプロセスも増やす。決まりを変えるかは所有者が決める。"
-    },
-    {
-      "number": 28,
-      "title": "push や pull が戻らないと、Pull と Push が起動し直すまで押せない",
-      "summary": "git が戻らないと remote_operation_in_progress が Some のまま残り、Pull と Push が押せなくなる。",
-      "depends_on": [],
-      "related_code": [
-        "src/repository_window/"
-      ],
-      "status": "skipped",
-      "reason": "所有者の判断が要る。時間切れで止めるか、もう一度押して打ち切るか、時間切れを何秒にするかは所有者が決めると issue に書かれている。"
     }
   ]
 }

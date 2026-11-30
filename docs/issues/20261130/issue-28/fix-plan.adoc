@@ -1,0 +1,82 @@
+= issue #28 の計画: push と pull の git を 30 秒で止める
+
+== 目的
+
+push と pull の git が戻らなくても、Pull と Push がまた押せるようになるようにする。
+
+所有者の決定（2026-11-30、調整役のセッションで）:
+
+* push と pull の git のプロセスが 30 秒で終わらなければ、時間切れとしてそのプロセスを止める。
+* 止めたら `remote_operation_in_progress` を戻し、Pull と Push をまた押せるようにする。
+* 打ち切りのボタンは作らない。
+
+終わりの条件:
+
+* 応答しないリモートへ Pull を押すと、30 秒ほどで「Pulling…」が「Pull」に戻り、赤い帯に時間切れのメッセージが出て、Pull と Push をまた押せる。
+* 止めたあとに、git の子プロセス（ssh など）が残らない。
+
+== 現状
+
+`core.sshCommand 'sleep 300 #'` と `ssh://unresponsive.invalid/repo.git` のフィクスチャで、main（ec357c8）の kalapa の Pull を押すと、45 秒後も「Pulling…」のままで、Push を押しても何も起きない。`sleep 300` が残る。
+
+`run_remote_operation_in_background` は、git が戻ったときにだけ `remote_operation_in_progress` を `None` に戻す。`run_git_command_returning_stdout_bytes` は `Command::output()` で待ち、時間の上限がない。
+
+関係するテスト: `run_git_command_tests.rs`、push と pull の往復テスト。
+
+リスク:
+
+* 子プロセスも止めないと、パイプが閉じずに読み取りが戻らない。git は `setsid` でプロセスグループの先頭なので、`kill(-pid, SIGKILL)` でグループごと止める。
+* 正常でも 30 秒を超える push と pull は止まる（所有者の決定どおり）。
+* 終わりを 50 ミリ秒ごとに確かめるので、push と pull の終わりが最大 50 ミリ秒遅れる。
+
+== 変更
+
+* `src/git_cli/run_git_command_returning_stdout_bytes.rs`: 引数 `time_limit: Option<Duration>` を足す。`output()` をやめ、`spawn` して、標準出力と標準エラーをそれぞれのスレッドで読み切る。待つのは下の新しい関数に任せる。
+* 新しいファイル `src/git_cli/wait_for_git_process_or_stop_it_at_time_limit.rs`: `wait_for_git_process_or_stop_it_at_time_limit(git_process: &mut Child, time_limit: Option<Duration>) -> Result<ExitStatus, GitCommandError>`。上限がなければ `wait` する。あれば `try_wait` を 50 ミリ秒ごとに見て、上限を過ぎたらプロセスグループに SIGKILL を送り、`wait` で回収してから、時間切れのエラーを返す。
+* `src/git_cli/mod.rs`: 新しいモジュールを足す。
+* `src/git_cli/run_git_command.rs`、`src/git_cli/worktrees/resolve_worktree_root_path.rs`、`src/git_cli/worktrees/read_worktrees.rs`: `None` を渡す。
+* 新しいファイル `src/git_cli/local_branches/remote_git_command_time_limit.rs`: `REMOTE_GIT_COMMAND_TIME_LIMIT: Duration = 30 秒`。
+* `src/git_cli/local_branches/push_current_branch.rs`、`pull_current_branch_fast_forward_only.rs`: `run_git_command_returning_stdout_bytes` を `Some(REMOTE_GIT_COMMAND_TIME_LIMIT)` で呼ぶ。
+* `run_remote_operation_in_background` は変えない。エラーが戻れば、いまのコードが `None` に戻して赤い帯に出す。
+
+== テスト
+
+最初に書く、失敗するテスト（`run_git_command_tests.rs`）:
+
+* `a_git_command_running_past_its_time_limit_is_stopped_with_its_child_processes`: `alias.hang=!sleep 60` を 1 秒の上限で走らせる。エラーが返り、メッセージが時間切れを言い、10 秒以内に戻る。`sleep` は git の孫プロセスで、標準出力のパイプを持っているので、10 秒以内に戻ることが、グループごと止めたことの証拠になる。
+
+push と pull の 30 秒の配線は、テストで 30 秒待つと遅いので、確認の節の Xvfb の操作で確かめる。
+
+== 確認
+
+* `cargo test --locked`（CI の「macOS で cargo test を実行する」と同じ）。
+* verify-kalapa で、現状の節と同じフィクスチャの Pull を押し、30 秒ほどで「Pull」に戻って赤い帯に時間切れが出ること、続けて Push を押すと「Pushing…」になること（押せること）、`sleep 300` が残っていないことを確かめる。
+* 作り直す生成物はない。
+
+== 範囲外
+
+* 打ち切りのボタン（所有者の決定で作らない）。
+* push と pull 以外の git（status、log など）の時間切れ。
+* 時間の上限の設定項目。
+
+== セルフレビュー
+
+=== 1回目
+
+* issue は、pull の途中に BRANCHES の行の切り替えも止まると書いている。行の切り替えは `remote_operation_in_progress` を見ているので、`None` に戻れば同じく直る。終わりの条件には足さず、確認で Pull と Push が押せることを見る形にした。
+* 子プロセスが残らないことを、終わりの条件とテストに足した。
+* `run_git_command_returning_stdout_bytes` の呼び出し元（`run_git_command`、`resolve_worktree_root_path`、`read_worktrees`）を、変更の節に挙げた。
+
+=== 2回目
+
+* 頭から読み直した。`try_wait` で子が終わったと分かった時点では、もう回収済みなので、上限を過ぎても kill しない順にしてあることを確かめた（回収したあとに `-pid` を kill すると、別のプロセスに当たりうる）。
+* `kill` は既存の依存 `libc` で足りる。新しい依存は要らない。
+
+=== 3回目
+
+* 頭から読み直した。命名は「動詞＋目的語」で、1 ファイル 1 関数（定数は 1 ファイル）に沿っている。所有者の決定は、目的の節に書いてある。新しく見つけたことはない。
+
+== 実装で計画に足したこと
+
+* `output()` をやめて `spawn` にしたので、`output()` が既定にしていた標準入力の null を、`stdin(Stdio::null())` で明示した。
+* 確認: verify-kalapa で、現状の節と同じフィクスチャの Pull を押した。33 秒後に `git did not finish within 30 s, so it was stopped` が赤い帯に出て、Pull が「Pull」に戻り、`sleep 300` は残っていなかった。続けて Push を押すと「Pushing…」になり（押せた）、それも約 31 秒で `sleep 300` が止まった。直す前のバイナリで同じ操作をしたときは、アプリを終えたあとも `sleep 300` が残っていた。

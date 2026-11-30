@@ -9,6 +9,7 @@ pub fn read_worktrees(repository_path: &Path) -> Result<Vec<Worktree>, GitComman
     let output = run_git_command_returning_stdout_bytes(
         repository_path,
         &["worktree", "list", "--porcelain", "-z"],
+        None,
     )?;
     parse_worktree_list_porcelain(&output)
 }

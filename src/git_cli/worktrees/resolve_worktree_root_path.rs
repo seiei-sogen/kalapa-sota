@@ -16,7 +16,8 @@ pub fn resolve_worktree_root_path(path: &Path) -> Result<WorktreeRootPath, GitCo
             "--absolute-git-dir"
         };
     // パスは UTF-8 とは限らないので、文字列にせずバイト列のまま PathBuf にする。
-    let mut root_path = run_git_command_returning_stdout_bytes(path, &["rev-parse", root_query])?;
+    let mut root_path =
+        run_git_command_returning_stdout_bytes(path, &["rev-parse", root_query], None)?;
     if root_path.last() == Some(&b'\n') {
         root_path.pop();
     }

@@ -1,0 +1,53 @@
+{
+  "number": 28,
+  "title": "push や pull が戻らないと、Pull と Push が起動し直すまで押せない",
+  "base_commit": "ec357c8d5c81fa01332f9a96e32eac6b57850584",
+  "summary": "push と pull の git が戻らないと remote_operation_in_progress が Some のまま残り、Pull と Push が起動し直すまで押せない。所有者の決定 (2026-11-30、調整役のセッションで): push と pull の git のプロセスが 30 秒で終わらなければ、時間切れとしてそのプロセスを止める。止めたら remote_operation_in_progress を戻し、Pull と Push をまた押せるようにする。打ち切りのボタンは作らない。",
+  "depends_on": [],
+  "status": "next",
+  "reason": "issue が所有者に任せていた『時間切れか打ち切りか、何秒か』を、所有者が『30 秒の時間切れ、打ち切りのボタンなし』に決めた。1 つの PR に収まる。",
+  "current_behavior": "verify-kalapa のフィクスチャで、git -C fixture-repo config core.sshCommand 'sleep 300 #' と remote set-url origin ssh://unresponsive.invalid/repo.git にして、Xvfb 上の kalapa (main の ec357c8) で Pull を押した。45 秒後もボタンは『Pulling…』のまま薄く、Push を押しても何も起きない。pgrep で `sleep 300` が残っていた。証拠: scratchpad の kalapa-verify-28-before/evidence/pull-hanging-after-45s.png、push-click-ignored.png。",
+  "how_it_works_now": "src/repository_window/commit_panel/commit_pull_push_row/render_commit_pull_push_row.rs: Pull と Push のボタンが run_remote_operation_in_background を呼ぶ。run_remote_operation_in_background.rs: remote_operation_in_progress が Some なら何もしない。Some にしてから background_executor で push_current_branch か pull_current_branch_fast_forward_only を走らせ、戻ったら None に戻して読み直す。src/git_cli/local_branches/push_current_branch.rs と pull_current_branch_fast_forward_only.rs: run_git_command を呼ぶ。src/git_cli/run_git_command_returning_stdout_bytes.rs: setsid で端末から切り離した git を Command::output() で待つ。時間の上限がないので、リモートが応答しなければ戻らず、None に戻る時が来ない。",
+  "why_it_is_this_way": [
+    {
+      "claim": "git を setsid で端末から切り離したのは、ssh が端末で host key やパスフレーズを尋ねて push が止まり続けないようにするため。",
+      "source": "16ee922 (PR #10 の code-review の指摘を直すコミット)",
+      "kind": "quoted"
+    },
+    {
+      "claim": "push と pull が同時に 1 つしか走らず、途中は両方のボタンが押せないのは、PR #29 で決めた形。",
+      "source": "PR #29 の本文『push と pull は、同時には 1 つしか走らない。途中は Pull と Push の両方が薄くなり、押しても何もしない。』",
+      "kind": "quoted"
+    },
+    {
+      "claim": "時間切れがないのは、選んだ結果ではなく、まだ扱っていなかったから。#29 のときに #28 として立てられ、直し方は所有者に任されていた。",
+      "source": "PR #29 の本文の『立てた issue』、issue #28 の本文『どちらにするか、時間切れを何秒にするかは、所有者が決める。』",
+      "kind": "quoted"
+    },
+    {
+      "claim": "所有者の決定: 30 秒の時間切れでプロセスを止め、remote_operation_in_progress を戻す。打ち切りのボタンは作らない。",
+      "source": "調整役のセッション session_01Gf9NKB7ww9uzqfMixMDXJc からのメッセージ (2026-11-30)、ブランチ claude/keen-pasteur-gvig16 の docs/issues/20261130/issue-assignment-to-workers.json",
+      "kind": "quoted"
+    }
+  ],
+  "unanswered_by_the_record": ["大きなリポジトリの初回 pull など、正常でも 30 秒を超える操作をどう扱うかは、記録にない。所有者の決定どおり 30 秒で止める。"],
+  "related_code": [
+    "src/git_cli/run_git_command_returning_stdout_bytes.rs: run_git_command_returning_stdout_bytes",
+    "src/git_cli/run_git_command.rs: run_git_command",
+    "src/git_cli/local_branches/push_current_branch.rs: push_current_branch",
+    "src/git_cli/local_branches/pull_current_branch_fast_forward_only.rs: pull_current_branch_fast_forward_only",
+    "src/repository_window/commit_panel/commit_pull_push_row/run_remote_operation_in_background.rs: run_remote_operation_in_background",
+    "src/repository_window/remote_operation.rs: RemoteOperation"
+  ],
+  "related_tests": [
+    "src/git_cli/run_git_command_tests.rs",
+    "src/git_cli/local_branches/push_current_branch_round_trip_tests.rs",
+    "src/git_cli/local_branches/pull_current_branch_fast_forward_only_round_trip_tests.rs"
+  ],
+  "affected_ci_checks": ["macOS で cargo test を実行する"],
+  "risks": [
+    "git の子プロセス (ssh、git-remote-https、index-pack) も止めないと、パイプが閉じず、読み取りが戻らない。setsid で git がプロセスグループの先頭なので、グループごと止める。",
+    "正常でも 30 秒を超える push や pull は、途中で止まる。所有者の決定に従う。",
+    "時間の上限まで待つ間、子プロセスの終わりを一定間隔で確かめるので、push と pull の終わりが最大でその間隔だけ遅れる。"
+  ]
+}

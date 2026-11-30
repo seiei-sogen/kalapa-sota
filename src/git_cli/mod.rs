@@ -7,6 +7,7 @@ mod read_commit_history;
 mod read_repository_snapshot;
 mod run_git_command;
 mod run_git_command_returning_stdout_bytes;
+mod wait_for_git_process_or_stop_it_at_time_limit;
 mod worktrees;
 
 #[cfg(test)]

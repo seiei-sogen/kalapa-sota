@@ -4,7 +4,7 @@
   "base_commit": "a794a2fc8a579089f8d536c4ac7c8af90f93e4d7",
   "summary": "UTF-8 でないバイトを含むパスのリポジトリを、起動引数で開けるようにする。git rev-parse と git worktree list -z が返すパスを、置換文字に化かさずにバイト列のまま PathBuf にする。",
   "depends_on": [],
-  "status": "next",
+  "status": "done",
   "reason": "原因が run_git_command の from_utf8_lossy に絞れていて、1 つの PR に収まる。いまの振る舞いがわざと選ばれた記録はない。",
   "current_behavior": "D=$(mktemp -d)/$'caf\\xe9'; git init -q \"$D\"; ./target/debug/kalapa \"$D\" が `fatal: cannot change to '/tmp/tmp.hD5c3R99kB/caf\\uFFFD': No such file or directory` を出し、終了コード 1 で終わる (git 2.43、Linux)。",
   "how_it_works_now": "src/main.rs: main が args_os の引数を PathBuf にして resolve_worktree_root_path へ渡す。src/git_cli/worktrees/resolve_worktree_root_path.rs: resolve_worktree_root_path が run_git_command で git rev-parse --show-toplevel (bare なら --absolute-git-dir) を呼び、出力の String から PathBuf を作る。src/git_cli/run_git_command.rs: run_git_command が標準出力を String::from_utf8_lossy で文字列にするので、0xE9 が U+FFFD に化ける。化けたパスを read_repository_snapshot に渡すと、最初の git -C が失敗する。src/git_cli/worktrees/read_worktrees.rs の read_worktrees も、git worktree list --porcelain -z の出力を run_git_command で String にしてから parse_worktree_list_porcelain に渡すので、ワークツリーのパスが同じく化け、左の列のクリックで開けない。",

@@ -8,8 +8,8 @@ use crate::repository::{CommitId, Worktree, WorktreeCheckout, WorktreeRootPath};
 // パスは UTF-8 とは限らないので、出力をバイト列のまま読む。
 pub fn parse_worktree_list_porcelain(output: &[u8]) -> Result<Vec<Worktree>, GitCommandError> {
     // 属性は NUL で終わり、レコードはもう 1 つの NUL、つまり空の属性で終わる。
-    let attributes: Vec<&[u8]> = output.split(|byte| *byte == b'\0').collect();
-    attributes
+    let attributes_of_all_records: Vec<&[u8]> = output.split(|byte| *byte == b'\0').collect();
+    attributes_of_all_records
         .split(|attribute| attribute.is_empty())
         .filter(|record| !record.is_empty())
         .map(|record| {
@@ -22,7 +22,7 @@ pub fn parse_worktree_list_porcelain(output: &[u8]) -> Result<Vec<Worktree>, Git
                         .collect::<Vec<_>>()
                 ),
             };
-            let attributes: Vec<(&[u8], &[u8])> = record
+            let named_attributes: Vec<(&[u8], &[u8])> = record
                 .iter()
                 .map(|attribute| {
                     attribute
@@ -33,7 +33,7 @@ pub fn parse_worktree_list_porcelain(output: &[u8]) -> Result<Vec<Worktree>, Git
                         })
                 })
                 .collect();
-            let [(b"worktree", root_path), other_attributes @ ..] = &attributes[..] else {
+            let [(b"worktree", root_path), other_attributes @ ..] = &named_attributes[..] else {
                 return Err(unexpected_record());
             };
             // locked、prunable、知らない属性は、何をチェックアウトしているかに関わらないので読まない。

@@ -1,0 +1,102 @@
+{
+  "base_commit": "a794a2fc8a579089f8d536c4ac7c8af90f93e4d7",
+  "issues": [
+    {
+      "number": 21,
+      "title": "UTF-8 でないパスのリポジトリが開けない",
+      "summary": "run_git_command が標準出力を from_utf8_lossy で文字列にするので、rev-parse --show-toplevel と worktree list のパスに UTF-8 でないバイトがあると置換文字に化け、次の git -C が失敗する。標準出力をバイト列のまま返す形を足し、resolve_worktree_root_path と parse_worktree_list_porcelain のパスを OsString::from_vec で作る。",
+      "depends_on": [],
+      "related_code": [
+        "src/git_cli/run_git_command.rs",
+        "src/git_cli/run_git_command_tests.rs",
+        "src/git_cli/worktrees/resolve_worktree_root_path.rs",
+        "src/git_cli/worktrees/parse_worktree_list_porcelain.rs",
+        "src/git_cli/worktrees/parse_worktree_list_porcelain_tests.rs",
+        "src/git_cli/worktrees/read_worktrees.rs",
+        "src/repository/worktrees/"
+      ],
+      "status": "queued",
+      "assigned_to_worker": 1,
+      "reason": "直し方が issue に書かれていて、所有者の判断が要らない。1 つの PR に収まる。queued は 1 件だけなので、作業役は 1 つにする。"
+    },
+    {
+      "number": 15,
+      "title": "タグから macOS 用バイナリをリリースし、インストール手順を書く",
+      "summary": "v で始まるタグの push で、arm64 の macOS 用の実行ファイルをビルドして GitHub Releases に載せる workflow を足す。README に、インストールの 1 行と、起動、更新、削除の方法を書く。",
+      "depends_on": [],
+      "related_code": [
+        ".github/workflows/release_macos_binary.yml",
+        "README.md",
+        "docs/requirements.adoc"
+      ],
+      "status": "skipped",
+      "reason": "所有者の手が要る。issue は、マージの前に、タグ v0.1.0-rc.1 を打って、Apple Silicon の Mac の実機で 1 行のインストールと起動を確かめること (live 1) を求めている。この実行にも Mac はつながっていない。前回 (20261126) から issue にコメントはない。"
+    },
+    {
+      "number": 19,
+      "title": "ワークツリー対応を入れた版をリリースし、Mac で確かめる",
+      "summary": "main にタグ v0.2.0 を打ってリリースを作り、Mac でワークツリーの切り替えと pull を確かめる。コードは変えない。",
+      "depends_on": [15],
+      "related_code": [],
+      "status": "skipped",
+      "reason": "PR ではなく、タグの push と Mac の実機での確認である。skipped の #15 に依存する。"
+    },
+    {
+      "number": 22,
+      "title": "サブモジュールと <dir>/.git の bare リポジトリで、WORKTREES の ● がどの行にも付かない",
+      "summary": "サブモジュールや <dir>/.git の bare リポジトリでは、worktree list の先頭の行のパスが、開いたワークツリーのルートと合わず、● が付かない。",
+      "depends_on": [],
+      "related_code": [
+        "src/git_cli/worktrees/resolve_worktree_root_path.rs",
+        "src/repository_window/sidebar/render_worktree_section.rs"
+      ],
+      "status": "skipped",
+      "reason": "所有者の判断が要る。issue の「決めること」にあるとおり、git-dir と git-common-dir の比較で直すと、.git の中を開いたときにも ● が付き、#16 の決まりと食い違う。どちらにするかは所有者が決める。"
+    },
+    {
+      "number": 23,
+      "title": "WORKTREES の行で、長いディレクトリ名とチェックアウトの表示が、省略記号なしで切れる",
+      "summary": "WORKTREES と BRANCHES の行で、収まらない名前が省略記号なしで文字の途中で切れる。",
+      "depends_on": [],
+      "related_code": [
+        "src/repository_window/sidebar/"
+      ],
+      "status": "skipped",
+      "reason": "所有者の判断が要る。名前だけを縮める、2 段にする、列の幅を変える、の 3 案からどれにするかは見た目の判断だと issue に書かれている。"
+    },
+    {
+      "number": 25,
+      "title": ".git を失ったワークツリーの行をクリックすると、外側のワークツリーが開く",
+      "summary": "prunable なワークツリーの行をクリックすると、git -C が親のリポジトリを見つけ、外側のワークツリーの中身で入れ替わる。",
+      "depends_on": [],
+      "related_code": [
+        "src/repository_window/",
+        "src/git_cli/worktrees/resolve_worktree_root_path.rs"
+      ],
+      "status": "skipped",
+      "reason": "所有者の判断が要る。issue の「決めること」にあるとおり、確かめ方によってクリック 1 回の git のプロセスが #17 の上限を超える。上限を上げるか、既存の呼び出しに --show-prefix を足すかを所有者が決める。"
+    },
+    {
+      "number": 26,
+      "title": "ワークツリーを開くのに失敗しても、消えたワークツリーの行が WORKTREES に残る",
+      "summary": "ワークツリーを開くのに失敗したとき、一覧を読み直さないので、消えたワークツリーの行が残る。",
+      "depends_on": [],
+      "related_code": [
+        "src/repository_window/"
+      ],
+      "status": "skipped",
+      "reason": "所有者の判断が要る。issue の案は、#17 が決めた「失敗したら、何も入れ替えない」を変え、失敗のときのクリック 1 回の git のプロセスも増やす。決まりを変えるかは所有者が決める。"
+    },
+    {
+      "number": 28,
+      "title": "push や pull が戻らないと、Pull と Push が起動し直すまで押せない",
+      "summary": "git が戻らないと remote_operation_in_progress が Some のまま残り、Pull と Push が押せなくなる。",
+      "depends_on": [],
+      "related_code": [
+        "src/repository_window/"
+      ],
+      "status": "skipped",
+      "reason": "所有者の判断が要る。時間切れで止めるか、もう一度押して打ち切るか、時間切れを何秒にするかは所有者が決めると issue に書かれている。"
+    }
+  ]
+}

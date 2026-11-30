@@ -170,3 +170,30 @@ fn a_bare_repository_with_a_linked_worktree_reads_as_bare_first_without_changes(
         std::fs::remove_dir_all(directory).unwrap();
     }
 }
+
+// macOS の APFS は UTF-8 でないファイル名を作れないので、Linux でだけ確かめる。
+#[cfg(target_os = "linux")]
+#[test]
+fn a_worktree_whose_path_is_not_utf8_resolves_and_lists_as_its_bytes() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let parent = path_outside_fixture("not-utf8", "parent");
+    let worktree_root = parent.join(OsStr::from_bytes(b"caf\xe9"));
+    let subdirectory = worktree_root.join("sub");
+    std::fs::create_dir_all(&subdirectory).unwrap();
+    run_git_in_fixture(&worktree_root, &["init", "-q", "-b", "main"]);
+    let expected_root_path = canonical_worktree_root_path(&worktree_root);
+
+    assert_eq!(
+        resolve_worktree_root_path(&subdirectory).unwrap(),
+        expected_root_path
+    );
+    assert_eq!(
+        read_worktrees(&worktree_root).unwrap()[0].root_path,
+        expected_root_path
+    );
+    assert!(read_repository_snapshot(&expected_root_path.0).is_ok());
+
+    std::fs::remove_dir_all(&parent).unwrap();
+}
